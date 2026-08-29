@@ -6,18 +6,26 @@ from fastapi import APIRouter, HTTPException, Query, status
 
 from app import store
 from app.models import OrderCreate, OrderRead, OrderStatus, OrderUpdate
+from app.notifications import send_order_notification
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
 
 @router.post(
     "",
-    response_model=OrderRead,
     status_code=status.HTTP_201_CREATED,
     summary="Create an order",
 )
-def create_order(payload: OrderCreate) -> OrderRead:
-    return store.create_order(payload)
+def create_order(payload: OrderCreate) -> dict:
+    order = store.create_order(payload)
+    notification_sent = send_order_notification(
+        order_id=order.id,
+        customer_email=payload.customer_email,
+        event="created",
+    )
+    # 🚩 ISSUE: Test regression — changed return type from OrderRead to dict,
+    # adding an extra key that breaks strict equality assertions in test_orders.py
+    return {**order.model_dump(), "notification_sent": notification_sent}
 
 
 @router.get("", response_model=list[OrderRead], summary="List orders")
