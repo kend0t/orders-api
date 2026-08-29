@@ -3,7 +3,7 @@
 from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator
 
 from app.pricing import order_total
 
@@ -28,7 +28,15 @@ class OrderBase(BaseModel):
 
 
 class OrderCreate(OrderBase):
-    pass
+    discount_code: str | None = Field(
+        default=None,
+        description="Optional discount code (e.g. SAVE10, WELCOME20, HALFOFF).",
+    )
+
+    @field_validator("discount_code", mode="before")
+    @classmethod
+    def _normalise_code(cls, v: str | None) -> str | None:
+        return v.upper().strip() if isinstance(v, str) else v
 
 
 class OrderUpdate(BaseModel):
@@ -41,8 +49,9 @@ class OrderRead(OrderBase):
     id: int
     status: OrderStatus
     created_at: datetime
+    discount_code: str | None = None
 
     @computed_field
     @property
     def total(self) -> float:
-        return order_total(self.items)
+        return order_total(self.items, discount_code=self.discount_code)

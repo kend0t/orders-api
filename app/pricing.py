@@ -11,6 +11,28 @@ from typing import Protocol
 
 CENT = Decimal("0.01")
 
+# ── Discount codes ──────────────────────────────────────────────────────
+# Maps uppercase code → percentage off (0‑100).
+DISCOUNT_CODES: dict[str, int] = {
+    "SAVE10": 10,
+    "WELCOME20": 20,
+    "HALFOFF": 50,
+}
+
+
+def validate_discount_code(code: str) -> int | None:
+    """Return the percentage discount for *code*, or ``None`` if invalid."""
+    return DISCOUNT_CODES.get(code.upper())
+
+
+def apply_discount(subtotal: Decimal, percentage: int) -> Decimal:
+    """Reduce *subtotal* by *percentage* %, rounded to the cent."""
+    factor = Decimal(100 - percentage) / Decimal(100)
+    return (subtotal * factor).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+# ── Line / order totals ────────────────────────────────────────────────
+
 
 class Line(Protocol):
     quantity: int
@@ -23,7 +45,18 @@ def line_total(quantity: int, unit_price: float) -> Decimal:
     return amount.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
-def order_total(items: list[Line]) -> float:
-    """Sum of the rounded line totals, as the float the API returns."""
-    total = sum((line_total(item.quantity, item.unit_price) for item in items), Decimal("0"))
-    return float(total.quantize(CENT, rounding=ROUND_HALF_UP))
+def order_total(items: list[Line], discount_code: str | None = None) -> float:
+    """Sum of the rounded line totals, as the float the API returns.
+
+    If a valid *discount_code* is supplied the percentage discount is
+    applied to the subtotal before the final rounding step.
+    """
+    subtotal = sum(
+        (line_total(item.quantity, item.unit_price) for item in items),
+        Decimal("0"),
+    )
+    if discount_code is not None:
+        pct = validate_discount_code(discount_code)
+        if pct is not None:
+            subtotal = apply_discount(subtotal, pct)
+    return float(subtotal.quantize(CENT, rounding=ROUND_HALF_UP))

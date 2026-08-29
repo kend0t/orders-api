@@ -46,3 +46,24 @@ def test_rejects_bad_payloads(client: TestClient, order_payload: dict) -> None:
     assert client.post("/orders", json=bad_email).status_code == 422
     free = {**order_payload, "items": [{"product_id": "x", "quantity": 1, "unit_price": 0}]}
     assert client.post("/orders", json=free).status_code == 422
+
+
+def test_create_order_with_discount_code(client: TestClient, order_payload: dict) -> None:
+    payload = {**order_payload, "discount_code": "SAVE10"}
+    resp = client.post("/orders", json=payload)
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["discount_code"] == "SAVE10"
+    # 9.99*2 + 0.50 = 20.48 → 10% off = 18.43
+    assert body["total"] == 18.43
+
+
+def test_create_order_with_invalid_discount_code(client: TestClient, order_payload: dict) -> None:
+    payload = {**order_payload, "discount_code": "BOGUS"}
+    resp = client.post("/orders", json=payload)
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["discount_code"] == "BOGUS"
+    # Invalid code is ignored — full price
+    assert body["total"] == 20.48
+
